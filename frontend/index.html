@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Multi-Agent Orchestrator</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; font-family: 'Inter', system-ui, sans-serif; }
+        .card { background-color: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; }
+        .badge { padding: 2px 10px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; }
+        .badge-processing { background-color: #1e40af; color: #93c5fd; }
+        .badge-awaiting { background-color: #92400e; color: #fcd34d; }
+        .badge-completed { background-color: #065f46; color: #6ee7b7; }
+        .badge-failed { background-color: #991b1b; color: #fca5a5; }
+        .tab-btn { padding: 8px 20px; border-radius: 8px 8px 0 0; cursor: pointer; transition: all 0.2s; }
+        .tab-btn.active { background-color: #334155; color: #f8fafc; border-bottom: 2px solid #3b82f6; }
+        .tab-btn:not(.active) { background-color: transparent; color: #94a3b8; }
+        .tab-btn:not(.active):hover { color: #cbd5e1; }
+        .progress-bar { background-color: #334155; border-radius: 9999px; height: 8px; overflow: hidden; }
+        .progress-fill { height: 100%; border-radius: 9999px; transition: width 0.5s ease; }
+        .timeline-item { position: relative; padding-left: 2rem; padding-bottom: 1.5rem; border-left: 2px solid #475569; }
+        .timeline-item:last-child { border-left: 2px solid transparent; }
+        .timeline-dot { position: absolute; left: -7px; top: 4px; width: 12px; height: 12px; border-radius: 50%; }
+        .agent-researcher { border-color: #3b82f6; }
+        .agent-writer { border-color: #a855f7; }
+        .agent-editor { border-color: #22c55e; }
+        .agent-supervisor { border-color: #f97316; }
+        .dot-researcher { background-color: #3b82f6; }
+        .dot-writer { background-color: #a855f7; }
+        .dot-editor { background-color: #22c55e; }
+        .dot-supervisor { background-color: #f97316; }
+        .text-researcher { color: #60a5fa; }
+        .text-writer { color: #c084fc; }
+        .text-editor { color: #4ade80; }
+        .text-supervisor { color: #fb923c; }
+        .spinner { border: 3px solid #334155; border-top: 3px solid #3b82f6; border-radius: 50%; width: 20px; height: 20px; animation: spin 0.8s linear infinite; display: inline-block; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .btn-primary { background-color: #2563eb; color: white; padding: 10px 24px; border-radius: 8px; font-weight: 600; transition: background-color 0.2s; cursor: pointer; border: none; }
+        .btn-primary:hover { background-color: #1d4ed8; }
+        .btn-primary:disabled { background-color: #475569; cursor: not-allowed; }
+        .btn-approve { background-color: #059669; }
+        .btn-approve:hover { background-color: #047857; }
+        .btn-reject { background-color: #dc2626; }
+        .btn-reject:hover { background-color: #b91c1c; }
+        input, textarea { background-color: #0f172a; border: 1px solid #475569; color: #e2e8f0; border-radius: 8px; padding: 10px 14px; width: 100%; }
+        input:focus, textarea:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 2px rgba(59,130,246,0.3); }
+        .task-item { cursor: pointer; padding: 12px; border-radius: 8px; transition: background-color 0.15s; }
+        .task-item:hover { background-color: #334155; }
+        .task-item.active { background-color: #334155; border-left: 3px solid #3b82f6; }
+        .article-content h1 { font-size: 1.75rem; font-weight: 700; margin-bottom: 1rem; color: #f1f5f9; }
+        .article-content h2 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: 0.75rem; color: #e2e8f0; }
+        .article-content p { margin-bottom: 1rem; line-height: 1.7; color: #cbd5e1; }
+        .article-content a { color: #60a5fa; text-decoration: underline; }
+        .article-content ul, .article-content ol { margin-bottom: 1rem; padding-left: 1.5rem; }
+        .article-content li { margin-bottom: 0.5rem; line-height: 1.6; color: #cbd5e1; }
+        .score-ring { width: 100px; height: 100px; position: relative; }
+        .score-ring svg { transform: rotate(-90deg); }
+        .score-value { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1.5rem; font-weight: 700; }
+    </style>
+</head>
+<body class="min-h-screen">
+    <div class="flex flex-col h-screen">
+        <!-- Header -->
+        <header class="px-6 py-4 border-b border-gray-700 flex items-center justify-between" style="background-color: #1e293b;">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background-color: #2563eb;">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-white">AI Multi-Agent Orchestrator</h1>
+                    <p class="text-xs text-gray-400">Content creation pipeline with multi-agent orchestration, MCP tools, and evals.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4 text-sm text-gray-400">
+                <a href="/docs" target="_blank" rel="noopener" class="hover:text-blue-400 underline">API Docs</a>
+                <a href="https://github.com/jkim789/ai-multi-agent-orchestrator-for-content" target="_blank" rel="noopener" class="hover:text-blue-400 underline">GitHub</a>
+            </div>
+        </header>
+
+        <!-- Main Layout -->
+        <div class="flex flex-1 overflow-hidden">
+            <!-- Left Sidebar -->
+            <aside class="w-80 border-r border-gray-700 flex flex-col" style="background-color: #1e293b;">
+                <!-- Task Input -->
+                <div class="p-4 border-b border-gray-700">
+                    <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">New Task</h2>
+                    <input id="topicInput" type="text" placeholder="Enter a topic..." class="mb-2 text-sm">
+                    <textarea id="instructionsInput" placeholder="Custom instructions (optional)" rows="2" class="mb-2 text-sm" style="resize: none;"></textarea>
+                    <label class="flex items-center gap-2 mb-3 text-sm text-gray-400 cursor-pointer">
+                        <input id="approvalCheckbox" type="checkbox" class="rounded">
+                        <span>Require human approval</span>
+                    </label>
+                    <button id="createBtn" class="btn-primary w-full text-sm" onclick="createTask()">Create Content</button>
+                </div>
+
+                <!-- Task List -->
+                <div class="flex-1 overflow-y-auto p-4">
+                    <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">Tasks</h2>
+                    <div id="taskList" class="space-y-2"></div>
+                </div>
+            </aside>
+
+            <!-- Main Panel -->
+            <main class="flex-1 overflow-y-auto" style="background-color: #0f172a;">
+                <!-- Empty State -->
+                <div id="emptyState" class="flex items-center justify-center h-full">
+                    <div class="text-center text-gray-500">
+                        <svg class="w-16 h-16 mx-auto mb-4 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
+                        <p class="text-lg">Submit a topic to get started</p>
+                        <p class="text-sm mt-1">Your AI crew will research, write, and edit content for you</p>
+                    </div>
+                </div>
+
+                <!-- Task Detail -->
+                <div id="taskDetail" class="hidden p-6">
+                    <!-- Task Header -->
+                    <div class="flex items-start justify-between mb-6">
+                        <div>
+                            <h2 id="detailTopic" class="text-2xl font-bold text-white mb-1"></h2>
+                            <div class="flex items-center gap-3">
+                                <span id="detailStatus" class="badge"></span>
+                                <span id="detailTime" class="text-sm text-gray-400"></span>
+                            </div>
+                        </div>
+                        <div id="overallScoreDisplay" class="hidden">
+                            <div class="score-ring">
+                                <svg width="100" height="100"><circle cx="50" cy="50" r="42" fill="none" stroke="#334155" stroke-width="8"/><circle id="scoreCircle" cx="50" cy="50" r="42" fill="none" stroke="#3b82f6" stroke-width="8" stroke-dasharray="264" stroke-dashoffset="264" stroke-linecap="round"/></svg>
+                                <div id="scoreValue" class="score-value text-blue-400">0</div>
+                            </div>
+                            <div class="text-center text-xs text-gray-400 mt-1">Overall Score</div>
+                        </div>
+                    </div>
+
+                    <!-- Approval Bar -->
+                    <div id="approvalBar" class="hidden card p-4 mb-6">
+                        <p class="text-sm text-yellow-300 mb-3 font-semibold">Draft ready for review. Approve to continue to editing, or reject with feedback.</p>
+                        <div class="flex gap-3">
+                            <button class="btn-primary btn-approve text-sm" onclick="approveDraft()">Approve Draft</button>
+                            <button class="btn-primary btn-reject text-sm" onclick="showRejectForm()">Reject with Feedback</button>
+                        </div>
+                        <div id="rejectForm" class="hidden mt-3">
+                            <textarea id="rejectFeedback" placeholder="What should be improved?" rows="2" class="mb-2 text-sm"></textarea>
+                            <button class="btn-primary btn-reject text-sm" onclick="rejectDraft()">Submit Feedback & Rewrite</button>
+                        </div>
+                    </div>
+
+                    <!-- Processing Indicator -->
+                    <div id="processingBar" class="hidden card p-4 mb-6 flex items-center gap-3">
+                        <div class="spinner"></div>
+                        <span class="text-sm text-blue-300">Agents are working on your content...</span>
+                    </div>
+
+                    <!-- Tabs -->
+                    <div class="flex gap-1 mb-4">
+                        <button class="tab-btn active" onclick="switchTab('article')">Final Article</button>
+                        <button class="tab-btn" onclick="switchTab('traces')">Agent Traces</button>
+                        <button class="tab-btn" onclick="switchTab('evaluation')">Evaluation</button>
+                    </div>
+
+                    <!-- Tab: Article -->
+                    <div id="tab-article" class="card p-6">
+                        <div id="articleContent" class="article-content"></div>
+                    </div>
+
+                    <!-- Tab: Traces -->
+                    <div id="tab-traces" class="card p-6 hidden">
+                        <h3 class="text-lg font-semibold mb-4 text-white">Agent Trace Timeline</h3>
+                        <div id="traceTimeline" class="mt-4"></div>
+                    </div>
+
+                    <!-- Tab: Evaluation -->
+                    <div id="tab-evaluation" class="card p-6 hidden">
+                        <h3 class="text-lg font-semibold mb-4 text-white">Evaluation Details</h3>
+                        <div id="evalContent"></div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Access Code Overlay -->
+    <div id="accessOverlay" class="fixed inset-0 flex items-center justify-center bg-black bg-opacity-70 z-50 hidden">
+        <div class="card p-6 w-full max-w-sm">
+            <h2 class="text-lg font-semibold text-white mb-2">Enter Access Code</h2>
+            <p class="text-xs text-gray-400 mb-4">This demo is protected. Please enter the access code to continue.</p>
+            <input id="accessCodeInput" type="password" placeholder="Access code" class="mb-2 text-sm">
+            <div id="accessError" class="hidden text-xs text-red-400 mb-2">Invalid access code. Please try again.</div>
+            <button class="btn-primary w-full text-sm" onclick="submitAccessCode()">Unlock Dashboard</button>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = '';
+        let currentTaskId = null;
+        let pollInterval = null;
+        let currentAccessCode = null;
+
+        // --- Auth / Access Code ---
+        async function checkAccessOnLoad() {
+            const stored = localStorage.getItem('orchestrator_access_code') || '';
+            if (!stored) {
+                showAccessOverlay();
+                return;
+            }
+            // Validate stored code with backend /api/auth
+            try {
+                const res = await fetch(`${API_BASE}/api/auth`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ access_code: stored }),
+                });
+                if (!res.ok) {
+                    // Stored code is no longer valid
+                    localStorage.removeItem('orchestrator_access_code');
+                    currentAccessCode = null;
+                    showAccessOverlay();
+                    return;
+                }
+                currentAccessCode = stored;
+                hideAccessOverlay();
+                loadTasks();
+            } catch (e) {
+                console.error('Auth check failed:', e);
+                localStorage.removeItem('orchestrator_access_code');
+                currentAccessCode = null;
+                showAccessOverlay();
+            }
+        }
+
+        async function submitAccessCode() {
+            const input = document.getElementById('accessCodeInput');
+            const code = (input.value || '').trim();
+            if (!code) return;
+            try {
+                const res = await fetch(`${API_BASE}/api/auth`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ access_code: code }),
+                });
+                if (!res.ok) {
+                    document.getElementById('accessError').classList.remove('hidden');
+                    return;
+                }
+                currentAccessCode = code;
+                localStorage.setItem('orchestrator_access_code', code);
+                hideAccessOverlay();
+                loadTasks();
+            } catch (e) {
+                console.error('Auth failed:', e);
+                document.getElementById('accessError').classList.remove('hidden');
+            }
+        }
+
+        function showAccessOverlay() {
+            const overlay = document.getElementById('accessOverlay');
+            if (overlay) overlay.classList.remove('hidden');
+        }
+
+        function hideAccessOverlay() {
+            const overlay = document.getElementById('accessOverlay');
+            if (overlay) overlay.classList.add('hidden');
+        }
+
+        async function authorizedFetch(path, options = {}) {
+            const opts = { ...options };
+            opts.headers = opts.headers ? { ...opts.headers } : {};
+            if (currentAccessCode) {
+                opts.headers['X-Access-Code'] = currentAccessCode;
+            }
+            return fetch(`${API_BASE}${path}`, opts);
+        }
+
+        // --- Task Creation ---
+        async function createTask() {
+            const topic = document.getElementById('topicInput').value.trim();
+            if (!topic) return;
+
+            const btn = document.getElementById('createBtn');
+            btn.disabled = true;
+            btn.textContent = 'Creating...';
+
+            try {
+                const res = await authorizedFetch('/api/tasks', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        topic,
+                        require_approval: document.getElementById('approvalCheckbox').checked,
+                        custom_instructions: document.getElementById('instructionsInput').value.trim(),
+                    }),
+                });
+                const data = await res.json();
+                document.getElementById('topicInput').value = '';
+                document.getElementById('instructionsInput').value = '';
+                document.getElementById('approvalCheckbox').checked = false;
+                selectTask(data.task_id);
+                loadTasks();
+            } catch (e) {
+                console.error('Failed to create task:', e);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Create Content';
+            }
+        }
+
+        // --- Task List ---
+        async function loadTasks() {
+            try {
+                const res = await authorizedFetch('/api/tasks');
+                const tasks = await res.json();
+                const list = document.getElementById('taskList');
+                list.innerHTML = tasks.map(t => `
+                    <div class="task-item ${t.task_id === currentTaskId ? 'active' : ''}" onclick="selectTask('${t.task_id}')">
+                        <div class="text-sm font-medium text-gray-200 truncate">${escapeHtml(t.topic)}</div>
+                        <div class="flex items-center justify-between mt-1">
+                            <span class="badge badge-${statusClass(t.status)}">${t.status.replace('_', ' ')}</span>
+                            ${t.overall_score != null ? `<span class="text-xs text-gray-400">${Math.round(t.overall_score)}/100</span>` : ''}
+                        </div>
+                    </div>
+                `).join('');
+            } catch (e) {
+                console.error('Failed to load tasks:', e);
+            }
+        }
+
+        function statusClass(status) {
+            if (status === 'processing') return 'processing';
+            if (status === 'awaiting_approval') return 'awaiting';
+            if (status === 'completed') return 'completed';
+            if (status === 'failed') return 'failed';
+            return 'processing';
+        }
+
+        // --- Task Detail ---
+        async function selectTask(taskId) {
+            currentTaskId = taskId;
+            loadTasks();
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('taskDetail').classList.remove('hidden');
+            await loadTaskDetail();
+            startPolling();
+        }
+
+        async function loadTaskDetail() {
+            if (!currentTaskId) return;
+            try {
+                const res = await authorizedFetch(`/api/tasks/${currentTaskId}`);
+                const task = await res.json();
+                renderTaskDetail(task);
+
+                if (task.status === 'completed' || task.status === 'failed') {
+                    stopPolling();
+                }
+            } catch (e) {
+                console.error('Failed to load task:', e);
+            }
+        }
+
+        function renderTaskDetail(task) {
+            document.getElementById('detailTopic').textContent = task.topic;
+
+            const statusEl = document.getElementById('detailStatus');
+            statusEl.textContent = task.status.replace('_', ' ');
+            statusEl.className = `badge badge-${statusClass(task.status)}`;
+
+            const time = task.total_duration_ms ? `${(task.total_duration_ms / 1000).toFixed(1)}s` : '';
+            document.getElementById('detailTime').textContent = time;
+
+            // Processing bar
+            document.getElementById('processingBar').classList.toggle('hidden', task.status !== 'processing');
+
+            // Approval bar
+            const showApproval = task.status === 'awaiting_approval';
+            document.getElementById('approvalBar').classList.toggle('hidden', !showApproval);
+
+            // Overall score
+            const scoreDisplay = document.getElementById('overallScoreDisplay');
+            if (task.evaluation) {
+                scoreDisplay.classList.remove('hidden');
+                const score = Math.round(task.evaluation.overall?.score || 0);
+                document.getElementById('scoreValue').textContent = score;
+                const offset = 264 - (264 * score / 100);
+                const circle = document.getElementById('scoreCircle');
+                circle.style.strokeDashoffset = offset;
+                circle.style.stroke = score >= 80 ? '#22c55e' : score >= 60 ? '#eab308' : '#ef4444';
+                document.getElementById('scoreValue').style.color = score >= 80 ? '#4ade80' : score >= 60 ? '#fde047' : '#f87171';
+            } else {
+                scoreDisplay.classList.add('hidden');
+            }
+
+            // Article tab content
+            const articleEl = document.getElementById('articleContent');
+            if (task.status === 'awaiting_approval' && task.article_draft) {
+                articleEl.innerHTML = '<div class="text-sm text-yellow-400 mb-4 font-semibold">DRAFT — Awaiting Approval</div>' + markdownToHtml(task.article_draft);
+            } else if (task.final_article) {
+                articleEl.innerHTML = markdownToHtml(task.final_article);
+            } else if (task.status === 'processing') {
+                articleEl.innerHTML = '<p class="text-gray-500">Content is being generated. Go to Agent Traces tab to see the status...</p>';
+            } else if (task.status === 'failed') {
+                articleEl.innerHTML = `<p class="text-red-400">Task failed: ${escapeHtml(task.error_message || 'Unknown error')}</p>`;
+            } else {
+                articleEl.innerHTML = '<p class="text-gray-500">No content yet.</p>';
+            }
+
+            // Evaluation tab
+            renderEvaluation(task.evaluation);
+
+            // Load traces
+            loadTraces();
+        }
+
+        // --- Tabs ---
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+                const tabs = ['article', 'traces', 'evaluation'];
+                btn.classList.toggle('active', tabs[i] === tab);
+            });
+            ['article', 'traces', 'evaluation'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+            });
+        }
+
+        // --- Traces ---
+        async function loadTraces() {
+            if (!currentTaskId) return;
+            try {
+                const res = await authorizedFetch(`/api/tasks/${currentTaskId}/traces`);
+                const traces = await res.json();
+                renderTraces(traces);
+            } catch (e) {
+                console.error('Failed to load traces:', e);
+            }
+        }
+
+        function renderTraces(traces) {
+            const el = document.getElementById('traceTimeline');
+            if (!traces.length) {
+                el.innerHTML = '<p class="text-gray-500 text-sm">No traces yet.</p>';
+                return;
+            }
+            el.innerHTML = traces.map(t => {
+                const agent = t.agent_name.toLowerCase();
+                const agentClass = agent.includes('research') ? 'researcher' : agent.includes('writ') ? 'writer' : agent.includes('edit') ? 'editor' : 'supervisor';
+                const time = new Date(t.timestamp).toLocaleTimeString();
+                const duration = t.duration_ms ? `${(t.duration_ms / 1000).toFixed(1)}s` : '';
+
+                let detail = '';
+                if (t.tool_name) {
+                    detail = `<div class="ml-4 mt-1 text-xs text-gray-500 bg-gray-800 rounded p-2"><span class="text-gray-400">Tool:</span> ${escapeHtml(t.tool_name)}${t.tool_input ? ` | Input: ${escapeHtml(t.tool_input.substring(0, 100))}` : ''}</div>`;
+                }
+                const summary = t.output_summary || t.input_summary || '';
+
+                return `
+                    <div class="timeline-item agent-${agentClass}">
+                        <div class="timeline-dot dot-${agentClass}"></div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="text-sm font-semibold text-${agentClass}">${escapeHtml(t.agent_name)}</span>
+                            <span class="text-xs text-gray-500">${escapeHtml(t.action)}</span>
+                            <span class="text-xs text-gray-600">${time}</span>
+                            ${duration ? `<span class="text-xs text-gray-600">(${duration})</span>` : ''}
+                        </div>
+                        ${summary ? `<p class="text-xs text-gray-400 truncate">${escapeHtml(summary.substring(0, 200))}</p>` : ''}
+                        ${detail}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- Evaluation ---
+        function renderEvaluation(evaluation) {
+            const el = document.getElementById('evalContent');
+            if (!evaluation) {
+                el.innerHTML = '<p class="text-gray-500 text-sm">Evaluation not yet available.</p>';
+                return;
+            }
+
+            const dims = [
+                { key: 'relevance', label: 'Relevance', weight: '30%', color: '#3b82f6' },
+                { key: 'completeness', label: 'Completeness', weight: '25%', color: '#8b5cf6' },
+                { key: 'source_attribution', label: 'Source Attribution', weight: '20%', color: '#f59e0b' },
+                { key: 'writing_quality', label: 'Writing Quality', weight: '25%', color: '#22c55e' },
+            ];
+
+            let html = '<div class="space-y-5">';
+            dims.forEach(d => {
+                const data = evaluation[d.key];
+                if (!data) return;
+                html += `
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <span class="text-sm font-medium text-gray-300">${d.label} <span class="text-gray-500 text-xs">(${d.weight})</span></span>
+                            <span class="text-sm font-bold" style="color: ${d.color}">${data.score}/100</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: ${data.score}%; background-color: ${d.color};"></div>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-1">${escapeHtml(data.justification || '')}</p>
+                    </div>
+                `;
+            });
+
+            if (evaluation.overall) {
+                html += `
+                    <div class="border-t border-gray-700 pt-4 mt-4">
+                        <div class="flex justify-between">
+                            <span class="text-base font-semibold text-white">Overall Score</span>
+                            <span class="text-xl font-bold text-blue-400">${Math.round(evaluation.overall.score)}/100</span>
+                        </div>
+                    </div>
+                `;
+            }
+
+            if (evaluation._token_usage) {
+                html += `
+                    <div class="border-t border-gray-700 pt-4 mt-4 text-xs text-gray-500">
+                        <p>Eval tokens — Input: ${evaluation._token_usage.input_tokens?.toLocaleString() || 'N/A'} | Output: ${evaluation._token_usage.output_tokens?.toLocaleString() || 'N/A'}</p>
+                    </div>
+                `;
+            }
+
+            html += '</div>';
+            el.innerHTML = html;
+        }
+
+        // --- Approval ---
+        async function approveDraft() {
+            try {
+                await authorizedFetch(`/api/tasks/${currentTaskId}/approve`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ approved: true, feedback: '' }),
+                });
+                startPolling();
+                loadTaskDetail();
+            } catch (e) {
+                console.error('Failed to approve:', e);
+            }
+        }
+
+        function showRejectForm() {
+            document.getElementById('rejectForm').classList.remove('hidden');
+        }
+
+        async function rejectDraft() {
+            const feedback = document.getElementById('rejectFeedback').value.trim();
+            if (!feedback) return;
+            try {
+                await authorizedFetch(`/api/tasks/${currentTaskId}/reject`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ approved: false, feedback }),
+                });
+                document.getElementById('rejectFeedback').value = '';
+                document.getElementById('rejectForm').classList.add('hidden');
+                startPolling();
+                loadTaskDetail();
+            } catch (e) {
+                console.error('Failed to reject:', e);
+            }
+        }
+
+        // --- Polling ---
+        function startPolling() {
+            stopPolling();
+            pollInterval = setInterval(async () => {
+                await loadTaskDetail();
+                loadTasks();
+            }, 3000);
+        }
+
+        function stopPolling() {
+            if (pollInterval) {
+                clearInterval(pollInterval);
+                pollInterval = null;
+            }
+        }
+
+        // --- Utilities ---
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function markdownToHtml(md) {
+            if (!md) return '';
+            let html = escapeHtml(md);
+            // Headers
+            html = html.replace(/^### (.+)$/gm, '<h3 class="text-lg font-semibold text-gray-200 mt-4 mb-2">$1</h3>');
+            html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+            html = html.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+            // Bold and italic
+            html = html.replace(/\*\*(.+?)\*\*/g, '<strong class="text-white">$1</strong>');
+            html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+            // Links
+            html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+            // Lists
+            html = html.replace(/^- (.+)$/gm, '<li>$1</li>');
+            html = html.replace(/^(\d+)\. (.+)$/gm, '<li>$2</li>');
+            // Horizontal rules
+            html = html.replace(/^---$/gm, '<hr class="border-gray-700 my-4">');
+            // Paragraphs
+            html = html.replace(/\n\n/g, '</p><p>');
+            html = '<p>' + html + '</p>';
+            html = html.replace(/<p><\/p>/g, '');
+            return html;
+        }
+
+        // Enter key to submit
+        document.getElementById('topicInput').addEventListener('keydown', e => {
+            if (e.key === 'Enter') createTask();
+        });
+
+        // Load tasks on start (after access check)
+        checkAccessOnLoad();
+    </script>
+</body>
+</html>
